@@ -72,10 +72,40 @@ jobs:
           path: dist/*.apk
           if-no-files-found: error
 
+      - name: Extract release notes from CHANGELOG.md
+        id: notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          python3 - "$version" <<'PY' > dist/release-notes.md
+          import pathlib, re, sys
+
+          version = sys.argv[1]
+          text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          pattern = re.compile(
+              rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)",
+              re.MULTILINE | re.DOTALL,
+          )
+          match = pattern.search(text)
+          if match:
+              body = match.group(1).strip()
+              if body:
+                  print(body)
+          PY
+          if [[ -s dist/release-notes.md ]]; then
+            printf 'has_notes=true\n' >> "$GITHUB_OUTPUT"
+          else
+            rm -f dist/release-notes.md
+            printf 'has_notes=false\n' >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          body_path: ${{ steps.notes.outputs.has_notes == 'true' && 'dist/release-notes.md' || '' }}
+          generate_release_notes: ${{ steps.notes.outputs.has_notes != 'true' }}
           files: dist/*.apk
           fail_on_unmatched_files: true
