@@ -18,8 +18,26 @@ android {
         versionName = "1.0.0"
     }
 
+    val keystorePath = providers.environmentVariable("BOXTAP_KEYSTORE_PATH").orNull
+    val keystorePassword = providers.environmentVariable("KEYSTORE_PASSWORD").orNull
+    val releaseKeyAlias = providers.environmentVariable("KEY_ALIAS").orNull
+    val releaseKeyPassword = providers.environmentVariable("KEY_PASSWORD").orNull
+    val releaseSigning = if (
+        listOf(keystorePath, keystorePassword, releaseKeyAlias, releaseKeyPassword).all { !it.isNullOrBlank() }
+    ) {
+        signingConfigs.create("release") {
+            storeFile = file(requireNotNull(keystorePath))
+            storePassword = keystorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+        }
+    } else {
+        null
+    }
+
     buildTypes {
         release {
+            releaseSigning?.let { signingConfig = it }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
