@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-10
+
+### Changed
+- 应用图标重设计：采用暖橘包裹底色（`#F2843A`）与纯白圆润萌箱 `> ◡ <` 表情，并新增 Android 13+ 单色主题图标（`ic_launcher_monochrome`）。
+- 桌面小组件升级为双栏布局（默认推荐 4×2）：左侧独立醒目色块展示最高 `44sp` 大号待取件数，右侧改为可滚动待取件列表（`RemoteViewsService`），支持点击单条复制直达及一键标已取。
+
 ## [1.0.0] - 2026-12-10
 
 ### Added
