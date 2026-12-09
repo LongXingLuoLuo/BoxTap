@@ -4,7 +4,28 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path android:fillColor="#CCFBF1" android:pathData="M36,31 h36 a5,5 0,0 1,5 5 v36 a5,5 0,0 1,-5 5 h-36 a5,5 0,0 1,-5 -5 v-36 a5,5 0,0 1,5 -5 z" />
-    <path android:fillColor="#0F766E" android:pathData="M37,37 h34 v12 h-34 z M37,53 h15 v18 h-15 z M56,53 h15 v18 h-15 z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M45,41 h4 v4 h-4 z M52,41 h4 v4 h-4 z M59,41 h4 v4 h-4 z M46,59 h3 v6 h-3 z M59,59 h3 v6 h-3 z" />
+    <!-- Rounded parcel box silhouette with top tape notch -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M23,40 A15,15 0 0,1 38,25 H46 V33 A4,4 0 0,0 50,37 H58 A4,4 0 0,0 62,33 V25 H70 A15,15 0 0,1 85,40 V68 A15,15 0 0,1 70,83 H38 A15,15 0 0,1 23,68 Z" />
+    <!-- Left eye '>' -->
+    <path
+        android:pathData="M33.5,46.5 L42.5,51.5 L33.5,56.5"
+        android:strokeColor="#F2843A"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.6" />
+    <!-- Right eye '<' -->
+    <path
+        android:pathData="M74.5,46.5 L65.5,51.5 L74.5,56.5"
+        android:strokeColor="#F2843A"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="5.6" />
+    <!-- Smile '◡' -->
+    <path
+        android:pathData="M45.5,62.5 Q54,71 62.5,62.5"
+        android:strokeColor="#F2843A"
+        android:strokeLineCap="round"
+        android:strokeWidth="5.6" />
 </vector>
