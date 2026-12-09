@@ -10,4 +10,5 @@
 *.aab
 *.jks
 *.keystore
+/keystore/
 /captures/
