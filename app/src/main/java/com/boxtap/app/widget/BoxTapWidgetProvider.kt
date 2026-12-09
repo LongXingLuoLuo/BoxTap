@@ -5,15 +5,17 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
-import android.view.View
+import android.net.Uri
 import android.widget.RemoteViews
+import com.boxtap.app.MainActivity
 import com.boxtap.app.R
 import com.boxtap.app.di.BoxTapGraphProvider
-import com.boxtap.app.domain.model.PickupItem
 import com.boxtap.app.system.ClipboardAndLaunchActivity
 import com.boxtap.app.system.NotificationActionReceiver
 import com.boxtap.app.system.systemErrorHandler
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,6 +24,33 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 class BoxTapWidgetProvider : AppWidgetProvider() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != ACTION_WIDGET_ITEM_CLICK) {
+            super.onReceive(context, intent)
+            return
+        }
+
+        val clickToken = context.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
+            .getString(EXTRA_CLICK_TOKEN, null)
+        if (clickToken == null || intent.getStringExtra(EXTRA_CLICK_TOKEN) != clickToken) return
+
+        val itemId = intent.getLongExtra(ClipboardAndLaunchActivity.EXTRA_ITEM_ID, 0L)
+        if (itemId <= 0L) return
+
+        when (intent.getStringExtra(EXTRA_ITEM_ACTION)) {
+            ITEM_ACTION_COPY -> {
+                val code = intent.getStringExtra(ClipboardAndLaunchActivity.EXTRA_CODE)
+                    ?.takeIf { it.isNotBlank() } ?: return
+                val stationName = intent.getStringExtra(ClipboardAndLaunchActivity.EXTRA_STATION).orEmpty()
+                val pendingCount = intent.getIntExtra(ClipboardAndLaunchActivity.EXTRA_PENDING_COUNT, 0)
+                context.startActivity(
+                    ClipboardAndLaunchActivity.createIntent(context, code, stationName, itemId, pendingCount, true),
+                )
+            }
+            ITEM_ACTION_MARK_PICKED -> context.sendBroadcast(NotificationActionReceiver.createIntent(context, itemId))
+        }
+    }
+
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val result = goAsync()
         val app = context.applicationContext
@@ -35,7 +64,14 @@ class BoxTapWidgetProvider : AppWidgetProvider() {
     }
 
     companion object {
-        private const val PENDING_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        internal const val EXTRA_ITEM_ACTION = "com.boxtap.app.extra.WIDGET_ITEM_ACTION"
+        internal const val ITEM_ACTION_COPY = "copy"
+        internal const val ITEM_ACTION_MARK_PICKED = "mark_picked"
+
+        private const val ACTION_WIDGET_ITEM_CLICK = "com.boxtap.app.action.WIDGET_ITEM_CLICK"
+        private const val EXTRA_CLICK_TOKEN = "com.boxtap.app.extra.WIDGET_CLICK_TOKEN"
+        private const val WIDGET_PREFS = "boxtap_widget"
+        private val emptyCountColor = Color.rgb(100, 116, 139)
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + systemErrorHandler)
         private val updateLock = Mutex()
 
@@ -46,65 +82,58 @@ class BoxTapWidgetProvider : AppWidgetProvider() {
             if (ids.isNotEmpty()) scope.launch { updateWidgets(app, manager, ids) }
         }
 
+        @Suppress("DEPRECATION")
         private suspend fun updateWidgets(context: Context, manager: AppWidgetManager, ids: IntArray) {
             val graph = (context.applicationContext as? BoxTapGraphProvider)?.appGraph ?: return
             updateLock.withLock {
-                val pending = graph.repository.getPendingList()
-                for (id in ids) {
-                    manager.updateAppWidget(id, createViews(context, id, pending.firstOrNull(), pending.size))
+                val count = graph.repository.getPendingList().size
+                // Authenticate item clicks on the exported widget receiver, including after process restarts.
+                val preferences = context.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE)
+                val clickToken = preferences.getString(EXTRA_CLICK_TOKEN, null) ?: UUID.randomUUID().toString().also {
+                    preferences.edit().putString(EXTRA_CLICK_TOKEN, it).apply()
                 }
+                for (id in ids) {
+                    manager.updateAppWidget(id, createViews(context, id, count, clickToken))
+                }
+                manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
             }
         }
 
-        private fun createViews(context: Context, id: Int, item: PickupItem?, count: Int): RemoteViews {
+        @Suppress("DEPRECATION")
+        private fun createViews(context: Context, id: Int, count: Int, clickToken: String): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_boxtap)
             val hasPending = count > 0
-            views.setTextViewText(R.id.widget_brand, item?.brand?.displayName ?: context.getString(R.string.app_name))
-            views.setTextViewText(R.id.widget_count, "待取 $count 件")
+            views.setTextViewText(R.id.widget_count_number, count.toString())
             views.setInt(
-                R.id.widget_count,
+                R.id.widget_count_panel,
                 "setBackgroundResource",
                 if (hasPending) R.drawable.widget_count_pending else R.drawable.widget_count_empty,
             )
-            views.setTextColor(R.id.widget_count, if (hasPending) Color.WHITE else Color.rgb(51, 65, 85))
-            if (item == null) {
-                views.setViewVisibility(R.id.widget_empty, View.VISIBLE)
-                views.setViewVisibility(R.id.widget_code, View.GONE)
-                views.setViewVisibility(R.id.widget_station, View.GONE)
-                views.setViewVisibility(R.id.widget_mark_picked, View.GONE)
-                val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                if (launchIntent != null) {
-                    views.setOnClickPendingIntent(
-                        R.id.widget_copy_area,
-                        PendingIntent.getActivity(context, id, launchIntent, PENDING_FLAGS),
-                    )
-                }
-                return views
-            }
+            views.setTextColor(R.id.widget_count_number, if (hasPending) Color.WHITE else emptyCountColor)
+            views.setTextColor(R.id.widget_count_label, if (hasPending) Color.argb(230, 255, 255, 255) else emptyCountColor)
 
-            views.setViewVisibility(R.id.widget_empty, View.GONE)
-            views.setViewVisibility(R.id.widget_code, View.VISIBLE)
-            views.setViewVisibility(R.id.widget_station, View.VISIBLE)
-            views.setViewVisibility(R.id.widget_mark_picked, View.VISIBLE)
-            views.setTextViewText(R.id.widget_code, item.code)
-            val brandName = item.brand.displayName
-            val stationName = item.stationName.removePrefix("$brandName · ").trim()
-            views.setTextViewText(R.id.widget_station, stationName.ifBlank { brandName })
-            views.setOnClickPendingIntent(
-                R.id.widget_copy_area,
-                PendingIntent.getActivity(
-                    context,
-                    id,
-                    ClipboardAndLaunchActivity.createIntent(context, item.code, item.stationName, item.id, count, true),
-                    PENDING_FLAGS,
-                ),
+            val launchIntent = Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+            val launch = PendingIntent.getActivity(
+                context, id, launchIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            views.setOnClickPendingIntent(
-                R.id.widget_mark_picked,
-                PendingIntent.getBroadcast(
-                    context, id, NotificationActionReceiver.createIntent(context, item.id), PENDING_FLAGS,
-                ),
+            views.setOnClickPendingIntent(R.id.widget_count_panel, launch)
+            views.setOnClickPendingIntent(R.id.widget_empty, launch)
+
+            val serviceIntent = Intent(context, BoxTapWidgetService::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .setData(Uri.parse("boxtap://widget/list/$id"))
+            views.setRemoteAdapter(R.id.widget_list, serviceIntent)
+            views.setEmptyView(R.id.widget_list, R.id.widget_empty)
+
+            val clickIntent = Intent(context, BoxTapWidgetProvider::class.java)
+                .setAction(ACTION_WIDGET_ITEM_CLICK)
+                .addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
+                .putExtra(EXTRA_CLICK_TOKEN, clickToken)
+            val template = PendingIntent.getBroadcast(
+                context, id, clickIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             )
+            views.setPendingIntentTemplate(R.id.widget_list, template)
             return views
         }
     }
