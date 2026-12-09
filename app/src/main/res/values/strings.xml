@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BoxTap</string>
+    <string name="widget_description">查看并复制待取包裹的取件码</string>
+</resources>
